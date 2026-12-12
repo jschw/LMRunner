@@ -3,6 +3,9 @@
 __pycache__/
 *.py[codz]
 *$py.class
+docs/plans/
+docs/specs/
+docs/
 
 # C extensions
 *.so

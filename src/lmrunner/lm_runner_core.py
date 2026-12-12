@@ -1,11 +1,12 @@
 import subprocess
 import os
 import signal
-import requests
 import json
 import appdirs
 import sys
+import hashlib
 from pathlib import Path
+from lmrunner.model_store import ModelStore, load_catalog
 
 
 class LMRunner:
@@ -15,7 +16,8 @@ class LMRunner:
         CONFIG_DIR = Path(appdirs.user_config_dir(appname='lmrunner'))
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
 
-        self.llm_config_path        = CONFIG_DIR / 'llm_config.json'
+        self.model_store            = ModelStore(CONFIG_DIR)
+        self.llm_config_path        = self.model_store.db_path
         self.llm_server_config_path = CONFIG_DIR / 'llm_server_config.json'
         self.proc_list              = CONFIG_DIR / 'process_list.json'
 
@@ -31,7 +33,7 @@ class LMRunner:
         self.model_base_dir.mkdir(parents=True, exist_ok=True)
         os.environ["LLAMA_CACHE"] = str(self.model_base_dir)
 
-        self.llm_config             = None
+        self.llm_config             = self.model_store.list_models()
         self.llm_server_config      = None
         self.load_config()
 
@@ -45,50 +47,7 @@ class LMRunner:
         self.update_process_list_file()
 
     def load_config(self):
-        """
-        Load and parse the llm_config.json file into structured variables.
-        """
-        try:
-            if not self.llm_config_path.exists():
-                # Try to fetch current model catalog
-                try:
-                    self.update_model_catalog()
-
-                except:
-                    # Create default llm config file if not existing
-                    # Template content of llm_config.json
-                    print("--> Fetching model catalog not successful, creating default file...")
-
-                    tmp_llm_config = [
-                        {
-                            "name": "Local_LLM_Model",
-                            "ip": "",
-                            "port": "4000",
-                            "model": "llm_model.gguf",
-                            "hf-repo": "",
-                            "hf-file": "",
-                            "ctx-size": "",
-                            "flash-attn": "",
-                            "no-kv-offload": "",
-                            "no-mmap": "",
-                            "cache-type-k": "",
-                            "cache-type-v": "",
-                            "n-gpu-layers": "",
-                            "reasoning": "",
-                            "lora": "",
-                            "no-context-shift": "",
-                            "api-key": ""
-                        }
-                    ]
-
-                    with self.llm_config_path.open('w') as f:
-                        json.dump(tmp_llm_config, f, indent=4)
-                    
-            with open(self.llm_config_path, "r") as f:
-                self.llm_config = json.load(f)
-        except Exception as e:
-            print(f"Failed to load config file {self.llm_config_path}: {e}")
-            self.llm_config = None
+        self.llm_config = self.model_store.list_models()
 
         """
         Load and parse the llm_server_config.json file into structured variables.
@@ -99,7 +58,7 @@ class LMRunner:
                 # Template content of the llm_server_config.json
                 tmp_llm_server_config = {
                     "llama-server-path": "~/lmrunner/Llamacpp/llama.cpp/build/bin/llama-server",
-                    "use-llama-server-python": "True",
+                    "use-llama-server-python": "False",
                     "autostart-endpoint": ""
                     }
 
@@ -111,11 +70,6 @@ class LMRunner:
                 self.target_server_app      = Path(os.path.expanduser(self.llm_server_config["llama-server-path"]))
                 self.use_python_server_lib  = json.loads(str(self.llm_server_config["use-llama-server-python"]).lower())
                 self.autostart_endpoint     = self.llm_server_config["autostart-endpoint"]
-
-                # Check app file if python lib is not activated
-                if not self.use_python_server_lib:
-                    if not os.path.exists(self.target_server_app ):
-                        print("--> Error: llama-server executable file not found.")
 
         except Exception as e:
             print(f"Failed to load config file {self.llm_server_config_path}: {e}")
@@ -151,33 +105,16 @@ class LMRunner:
         return self.llm_config
 
     def refresh_config(self):
-        self.llm_config = None
         self.llm_server_config = None
         self.load_config()
 
-    def update_model_catalog(self)->bool:
-        print("--> Fetching model catalog from github.com/jschw/LMRunner...")
+    def get_model_catalog(self):
+        return load_catalog()
 
-        url = "https://raw.githubusercontent.com/jschw/LMRunner/main/resources/model_catalog.json"
-
-        try:
-            response = requests.get(url)
-            response.raise_for_status()
-
-            data_model_catalog = json.loads(response.text)
-
-            with self.llm_config_path.open('w') as f:
-                json.dump(data_model_catalog, f, indent=4)
-
-            # Reload config
-            with open(self.llm_config_path, "r") as f:
-                self.llm_config = json.load(f)
-
-            return True
-
-        except:
-            print("--> Fetching model catalog failed.")
-            return False
+    def import_models(self, models):
+        count = self.model_store.import_models(models)
+        self.llm_config = self.model_store.list_models()
+        return count
 
     def listendpoints(self):
         print("Available LLM endpoint configs:")
@@ -187,25 +124,17 @@ class LMRunner:
             print(f"  {name}")
 
     def get_endpoints(self):
-        return self.llm_config
+        return self.model_store.list_models()
 
     def edit_llm_conf(self, config_set, key, value):
-        found = False
-        for conf in self.llm_config:
-            if conf.get("name") == config_set:
-                conf[key] = value
-                found = True
-                break
-        if not found:
-            print(f"No LLM config set found with name '{config_set}'.")
-        else:
-            try:
-                with open(self.llm_config_path, "w") as f:
-                    json.dump(self.llm_config, f, indent=4)
-                self.refresh_config()
-                print(f"Updated '{key}' in LLM config set '{config_set}' to '{value}'.")
-            except Exception as e:
-                print(f"Failed to update llm_config.json: {e}")
+        if key == "name":
+            raise ValueError("Use rename_llm_config to change a model name.")
+        model = self.model_store.get(config_set)
+        if model is None or key not in model:
+            raise ValueError("Unknown model or parameter.")
+        model[key] = value
+        self.model_store.save(model)
+        self.llm_config = self.model_store.list_models()
 
     def edit_llm_server_conf(self, key, value):
         if key not in self.llm_server_config:
@@ -238,12 +167,9 @@ class LMRunner:
             return False
 
     def create_new_llm_config(self, new_name):
-        # Check for duplicate
-        if any(conf.get("name") == new_name for conf in self.llm_config):
-            print(f"LLM config set with name '{new_name}' already exists.")
-        else:
-            # Use the template from llm_kickstart.py
-            template = {
+        if self.model_store.get(new_name) is not None:
+            raise ValueError(f"Model '{new_name}' already exists.")
+        template = {
                 "name": new_name,
                 "ip": "",
                 "port": "4000",
@@ -262,65 +188,25 @@ class LMRunner:
                 "no-context-shift": "",
                 "api-key": ""
             }
-            self.llm_config.append(template)
-            try:
-                with open(self.llm_config_path, "w") as f:
-                    json.dump(self.llm_config_path, f, indent=4)
-                self.refresh_config()
-                print(f"Created new LLM config set '{new_name}'.")
-            except Exception as e:
-                print(f"Failed to create new LLM config set: {e}")
+        self.model_store.save(template)
+        self.llm_config = self.model_store.list_models()
+        return True
 
     def delete_llm_config(self, del_name):
-        found = False
-        for i, conf in enumerate(self.llm_config):
-            if conf.get("name") == del_name:
-                del self.llm_config[i]
-                found = True
-                break
-        if not found:
-            print(f"No LLM config set found with name '{del_name}'.")
-        else:
-            try:
-                with open(self.llm_config_path, "w") as f:
-                    json.dump(self.llm_config, f, indent=4)
-                self.refresh_config()
-                print(f"Deleted LLM config set '{del_name}'.")
-            except Exception as e:
-                print(f"Failed to delete LLM config set: {e}")
+        deleted = self.model_store.delete(del_name)
+        self.llm_config = self.model_store.list_models()
+        return deleted
     
     def rename_llm_config(self, old_name, new_name):
-        found = False
-        for conf in self.llm_config:
-            if conf.get("name") == old_name:
-                conf["name"] = new_name
-                found = True
-                break
-        if not found:
-            print(f"No LLM config set found with name '{old_name}'.")
-        else:
-            try:
-                with open(self.llm_config_path, "w") as f:
-                    json.dump(self.llm_config, f, indent=4)
-                self.refresh_config()
-                print(f"Renamed LLM config set from '{old_name}' to '{new_name}'.")
-            except Exception as e:
-                print(f"Failed to rename LLM config set: {e}")
+        renamed = self.model_store.rename(old_name, new_name)
+        self.llm_config = self.model_store.list_models()
+        return renamed
     
     def create_endpoint(self, name)->list[bool, str]:
         """
         Start a new process running ./llama_server with parameters from the config for the given LLM name.
         """
-        if self.llm_config is None:
-            print("--> Configuration not loaded. Please call load_config() first.")
-            return [False, "Configuration not loaded. Please call load_config() first."]
-
-        # Find the LLM config by name
-        llm_config = None
-        for conf in self.llm_config:
-            if conf.get("name") == name:
-                llm_config = conf
-                break
+        llm_config = self.model_store.get(name)
 
         if llm_config is None:
             print(f"--> No configuration found for LLM with name '{name}'.")
@@ -340,8 +226,8 @@ class LMRunner:
             arg_key = f"--{key}"
 
             # Convert boolean to flag or no flag
-            if str(value).lower() == "true" or str(value).lower() == "false":
-                if value:
+            if str(value).lower() in ("true", "false"):
+                if str(value).lower() == "true":
                     args.append(arg_key)
                     self.args_dict[arg_key] = True
                 # if false, skip adding the flag
@@ -370,14 +256,14 @@ class LMRunner:
                 self.args_dict[arg_key] = value
 
         # Start the process using create_process
-        self.create_process(name, self.target_server_app, *args)
-
-        return [True, f"Endpoint{name} started successful."]
+        if not self.create_process(name, self.target_server_app, *args):
+            return [False, f"Could not start endpoint '{name}': server executable not found or process already running."]
+        return [True, f"Endpoint '{name}' started successfully."]
 
     def create_process(self, name, executable_path, *args):
         if name in self.processes:
             print(f"--> Process with name '{name}' already exists.")
-            return
+            return False
         
         kwargs = {}
 
@@ -386,23 +272,31 @@ class LMRunner:
         elif os.name == "nt":
             kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
 
-        # Start the process in a new process group so we can kill all children
+        # Keep child output off the terminal, otherwise it overwrites the full-screen UI.
         if self.use_python_server_lib:
-            # Use python bindings instead of binaries
-            process = subprocess.Popen([sys.executable, "-m", "llama_cpp.server", *args], **kwargs)
-
+            command = [sys.executable, "-m", "llama_cpp.server", *args]
         else:
-            # Check app file if python lib is not activated
             if not os.path.exists(self.target_server_app ):
                 print("--> Error: llama-server executable file not found.")
-                return
-            process = subprocess.Popen([executable_path, *args], **kwargs)
-            print(args)
+                return False
+            command = [executable_path, *args]
+
+        # shortcut: append-only logs grow indefinitely; rotate if server logging becomes large.
+        log_fd = os.open(self.endpoint_log_path(name),
+                         os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        if os.name == "posix":
+            os.fchmod(log_fd, 0o600)
+        with os.fdopen(log_fd, "ab") as log:
+            process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, **kwargs)
 
         self.processes[name] = process
 
         print(f"--> Process '{name}' started with PID {process.pid}.")
         self.update_process_list_file()
+        return True
+
+    def endpoint_log_path(self, name: str) -> Path:
+        return self.proc_list.parent / f"endpoint-{hashlib.sha256(name.encode('utf-8')).hexdigest()}.log"
 
     def stop_process(self, name)->list[bool, str]:
         if name not in self.processes:
@@ -425,13 +319,20 @@ class LMRunner:
                 print(f"--> Process '{name}' with PID {process.pid} has been stopped.")
                 return [True, f"Process '{name}' with PID {process.pid} has been stopped."]
 
-            except Exception as e:
-                del self.processes[name]
-                self.update_process_list_file()
-                print(f"--> Failed to kill process group for '{name}': {e}")
-                return [False, f"Failed to kill process group for '{name}': {e}"]
             except subprocess.TimeoutExpired:
-                process.kill()
+                try:
+                    if os.name == "posix":
+                        os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+                    else:
+                        process.kill()
+                    process.wait()
+                    del self.processes[name]
+                    self.update_process_list_file()
+                    return [True, f"Process '{name}' force-stopped after timeout."]
+                except Exception as e:
+                    return [False, f"Failed to force-stop process '{name}': {e}"]
+            except Exception as e:
+                return [False, f"Failed to stop process '{name}': {e}"]
 
         else:
             del self.processes[name]
@@ -441,7 +342,8 @@ class LMRunner:
 
     def restart_process(self, name)->list[bool, str]:
         output_list = []
-        output_list.append(self.stop_process(name))
+        _, stopped = self.stop_process(name)
+        output_list.append(stopped)
         start_ok, output = self.create_endpoint(name)
         output_list.append(output)
         self.update_process_list_file()
