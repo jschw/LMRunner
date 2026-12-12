@@ -23,16 +23,17 @@ class CoreTests(unittest.TestCase):
         config.start()
         self.addCleanup(config.stop)
 
-    def test_migrated_model_edit_and_delete_persist_without_rewriting_legacy(self):
-        legacy = self.config_dir / "llm_config.json"
-        original = '[{"name":"Local","model":"local.gguf","port":"4000"}]'
-        legacy.write_text(original)
+    def test_model_edit_and_delete_persist_in_json(self):
+        config = self.config_dir / "llm_config.json"
+        config.write_text('[{"name":"Local","model":"local.gguf","port":"4000"}]')
         core = LMRunner()
         core.edit_llm_conf("Local", "port", "5000")
+        self.assertEqual(json.loads(config.read_text())[0]["port"], "5000")
         core.create_new_llm_config("Mine")
         core.delete_llm_config("Local")
         self.assertEqual([m["name"] for m in LMRunner().get_endpoints()], ["Mine"])
-        self.assertEqual(legacy.read_text(), original)
+        self.assertEqual([m["name"] for m in json.loads(config.read_text())], ["Mine"])
+        self.assertEqual(core.get_llm_config_path(), config)
 
     def test_saved_parameters_reach_endpoint_and_server_config_reloads(self):
         core = LMRunner()

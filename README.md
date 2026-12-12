@@ -56,7 +56,7 @@ the log with the mouse wheel; new output follows automatically at the bottom.
 
 | Command | Function |
 | --- | --- |
-| `/getconfigpaths` | Output the model database and server config paths. |
+| `/getconfigpaths` | Output the model and server config paths. |
 | `/editlmconf` | Select a saved model and edit one of its parameters. |
 | `/newendpoint <name>` | Create a local model configuration. |
 | `/deleteendpoint <name>` | Delete a saved model after confirmation. |
@@ -74,15 +74,16 @@ the log with the mouse wheel; new output follows automatically at the bottom.
 | `/help` | Show the help message. |
 | `/exit` | Exit the CLI and stop running endpoints. |
 
-Model configurations are saved in `models.sqlite3` in your user configuration
-directory (see `/getconfigpaths`). On the first run, any existing
-`llm_config.json` is imported into the database once and left untouched.
-Later changes to the old JSON file are not imported again. An invalid legacy
-file must be corrected before startup; no partial migration is saved.
+Model configurations are saved in `llm_config.json` in your user configuration
+directory (see `/getconfigpaths`). `/editlmconf` asks whether to edit in
+LMRunner or open the whole JSON file in its associated external application.
+In LMRunner, it offers every parameter present in the selected entry. Changes
+to a running endpoint take effect after `/restartendpoint <name>`.
+An existing `models.sqlite3` is ignored and is not migrated or deleted.
 
 `/updatemodels` works offline. In the piped/non-interactive fallback, enter
 one or more numbers separated by commas to import just those entries.
-Importing a name already in the database **replaces its entire configuration**,
+Importing a name already in the JSON file **replaces its entire configuration**,
 including your local changes; cancelling the dialog (or pressing Enter at
 the fallback prompt) changes nothing. No models are imported
 automatically. Server settings and autostart remain in

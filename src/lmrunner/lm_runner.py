@@ -4,7 +4,6 @@ import argparse
 import getpass
 import io
 import os
-import sqlite3
 import subprocess
 import sys
 from contextlib import redirect_stdout
@@ -24,8 +23,8 @@ from lmrunner.terminal_ui import TerminalUI
 
 
 HELP = {
-    "/getconfigpaths": "Show model database and server configuration paths",
-    "/editlmconf": "Choose a model and edit one parameter",
+    "/getconfigpaths": "Show model and server configuration paths",
+    "/editlmconf": "Edit model parameters here or open the JSON file externally",
     "/newendpoint <name>": "Create a local model configuration",
     "/deleteendpoint <name>": "Delete a model configuration (asks for confirmation)",
     "/editserverconf": "Open server settings in the default editor",
@@ -99,6 +98,13 @@ def update_models(runner, console, ask):
 
 
 def edit_model(runner, console, ask):
+    mode = ask("Edit models here (t), open JSON externally (e), Enter cancels: ").strip().lower()
+    if mode == "e":
+        runner.model_store.ensure_config()
+        open_in_default_editor(runner.get_llm_config_path(), associated=True)
+        return
+    if mode != "t":
+        return
     models = runner.get_endpoints()
     if not models:
         console.print("[yellow]No models saved. Use /updatemodels or /newendpoint first.[/yellow]")
@@ -124,9 +130,9 @@ def edit_model(runner, console, ask):
     console.print(f"[green]Saved {escape(model['name'])}.[/green]")
 
 
-def open_in_default_editor(path):
+def open_in_default_editor(path, *, associated=False):
     if sys.platform.startswith("darwin"):
-        subprocess.Popen(["open", "-t", str(path)])
+        subprocess.Popen(["open", str(path)] if associated else ["open", "-t", str(path)])
     elif os.name == "nt":
         os.startfile(path)
     else:
@@ -184,6 +190,15 @@ def run_fullscreen(runner, *, input=None, output=None):
             else:
                 ui.write("Import abgebrochen.")
         elif command == "/editlmconf":
+            mode = await ui.choose_one(["In der TUI bearbeiten", "JSON-Datei extern öffnen"],
+                                       "Bearbeitungsart auswählen")
+            if mode == "JSON-Datei extern öffnen":
+                runner.model_store.ensure_config()
+                open_in_default_editor(runner.get_llm_config_path(), associated=True)
+                ui.write("Modellkonfiguration im Editor geöffnet.")
+                return
+            if mode != "In der TUI bearbeiten":
+                return
             models = {m["name"]: m for m in runner.get_endpoints()}
             if not models:
                 ui.write("Keine Modelle gespeichert.")
@@ -250,7 +265,7 @@ def main_app():
     console = Console()
     try:
         runner = LMRunner(termux_paths=args.termux)
-    except (OSError, ValueError, sqlite3.Error) as exc:
+    except (OSError, ValueError) as exc:
         console.print(f"[red]Cannot load LMRunner configuration: {escape(str(exc))}[/red]")
         return 1
     if sys.stdin.isatty() and sys.stdout.isatty():
@@ -333,7 +348,7 @@ def main_app():
                         console.print("[green]Autostart saved.[/green]")
                 else:
                     console.print(f"[yellow]Unknown command: {escape(command)}. Type /help.[/yellow]")
-            except (OSError, ValueError, sqlite3.Error) as exc:
+            except (OSError, ValueError) as exc:
                 console.print(f"[red]{escape(str(exc))}[/red]")
     finally:
         runner.stop_all_processes()

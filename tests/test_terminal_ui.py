@@ -52,6 +52,71 @@ class TerminalUITests(unittest.TestCase):
         self.assertIn("Local", [item.text for item in models])
         self.assertIn("Local", [item.text for item in log_models])
 
+    def test_edit_picker_uses_parameters_from_json(self):
+        (self.directory / "config" / "llm_config.json").write_text(
+            '[{"name":"Local","ctx-size":"8192","custom-option":"old"}]'
+        )
+        selected = []
+
+        async def choose_one(ui, items, title):
+            selected.append(items)
+            return ("In der TUI bearbeiten" if title == "Bearbeitungsart auswählen" else
+                    "Local" if title == "Modell auswählen" else "custom-option")
+
+        async def ask(ui, title, **kwargs):
+            return "new"
+
+        with patch.object(TerminalUI, "choose_one", choose_one), patch.object(TerminalUI, "ask", ask):
+            with create_pipe_input() as source:
+                source.send_text("/editlmconf\n/exit\n")
+                run_fullscreen(self.runner, input=source, output=DummyOutput())
+        self.assertEqual(selected, [["In der TUI bearbeiten", "JSON-Datei extern öffnen"],
+                                    ["Local"], ["ctx-size", "custom-option"]])
+        self.assertEqual(LMRunner().model_store.get("Local")["custom-option"], "new")
+
+    def test_external_choice_opens_existing_json_without_rewriting(self):
+        path = self.directory / "config" / "llm_config.json"
+        original = b'[{"name":"Local","my-parameter":"value"}]\n'
+        path.write_bytes(original)
+
+        async def choose_one(ui, items, title):
+            return "JSON-Datei extern öffnen"
+
+        with patch.object(TerminalUI, "choose_one", choose_one), patch(
+            "lmrunner.lm_runner.open_in_default_editor"
+        ) as opener, create_pipe_input() as source:
+            source.send_text("/editlmconf\n/exit\n")
+            run_fullscreen(self.runner, input=source, output=DummyOutput())
+        opener.assert_called_once_with(path, associated=True)
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_external_choice_creates_empty_json_when_missing(self):
+        path = self.directory / "config" / "llm_config.json"
+
+        async def choose_one(ui, items, title):
+            return "JSON-Datei extern öffnen"
+
+        with patch.object(TerminalUI, "choose_one", choose_one), patch(
+            "lmrunner.lm_runner.open_in_default_editor"
+        ) as opener, create_pipe_input() as source:
+            source.send_text("/editlmconf\n/exit\n")
+            run_fullscreen(self.runner, input=source, output=DummyOutput())
+        opener.assert_called_once_with(path, associated=True)
+        self.assertEqual(path.read_text(), "[]\n")
+        self.assertEqual(path.stat().st_mode & 0o077, 0)
+
+    def test_cancelled_edit_choice_creates_nothing(self):
+        async def choose_one(ui, items, title):
+            return None
+
+        with patch.object(TerminalUI, "choose_one", choose_one), patch(
+            "lmrunner.lm_runner.open_in_default_editor"
+        ) as opener, create_pipe_input() as source:
+            source.send_text("/editlmconf\n/exit\n")
+            run_fullscreen(self.runner, input=source, output=DummyOutput())
+        opener.assert_not_called()
+        self.assertFalse((self.directory / "config" / "llm_config.json").exists())
+
     def test_logs_command_selects_switches_and_hides_without_losing_prompt(self):
         self.runner.import_models([{"name": "Local"}, {"name": "Other"}])
         self.runner.endpoint_log_path("Local").write_text("local only\n")
@@ -217,7 +282,7 @@ class TerminalUITests(unittest.TestCase):
         self.assertEqual({m["name"] for m in self.runner.get_endpoints()},
                          {catalog[0]["name"], catalog[1]["name"]}, ui.transcript.text)
 
-    def test_catalog_escape_and_delete_cancel_do_not_change_database(self):
+    def test_catalog_escape_and_delete_cancel_do_not_change_json(self):
         self.runner.import_models([{"name": "Local", "model": "mine.gguf"}])
 
         async def dispatch(line):

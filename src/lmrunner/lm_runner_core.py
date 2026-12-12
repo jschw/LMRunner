@@ -17,7 +17,7 @@ class LMRunner:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
 
         self.model_store            = ModelStore(CONFIG_DIR)
-        self.llm_config_path        = self.model_store.db_path
+        self.llm_config_path        = self.model_store.config_path
         self.llm_server_config_path = CONFIG_DIR / 'llm_server_config.json'
         self.proc_list              = CONFIG_DIR / 'process_list.json'
 
