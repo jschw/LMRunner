@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lmrunner"
-version = "0.2.0"
+version = "1.0.0"
 description = "CLI application to manage local language model inference endpoints"
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "MIT"}
+license = "MIT"
 authors = [
   {name = "Julian Schweigert"}
 ]
