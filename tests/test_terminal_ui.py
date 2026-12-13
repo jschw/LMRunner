@@ -83,7 +83,7 @@ class TerminalUITests(unittest.TestCase):
             return "JSON-Datei extern öffnen"
 
         with patch.object(TerminalUI, "choose_one", choose_one), patch(
-            "lmrunner.lm_runner.open_in_default_editor"
+            "lmrunner.lm_runner_cli.open_in_default_editor"
         ) as opener, create_pipe_input() as source:
             source.send_text("/editlmconf\n/exit\n")
             run_fullscreen(self.runner, input=source, output=DummyOutput())
@@ -97,7 +97,7 @@ class TerminalUITests(unittest.TestCase):
             return "JSON-Datei extern öffnen"
 
         with patch.object(TerminalUI, "choose_one", choose_one), patch(
-            "lmrunner.lm_runner.open_in_default_editor"
+            "lmrunner.lm_runner_cli.open_in_default_editor"
         ) as opener, create_pipe_input() as source:
             source.send_text("/editlmconf\n/exit\n")
             run_fullscreen(self.runner, input=source, output=DummyOutput())
@@ -110,7 +110,7 @@ class TerminalUITests(unittest.TestCase):
             return None
 
         with patch.object(TerminalUI, "choose_one", choose_one), patch(
-            "lmrunner.lm_runner.open_in_default_editor"
+            "lmrunner.lm_runner_cli.open_in_default_editor"
         ) as opener, create_pipe_input() as source:
             source.send_text("/editlmconf\n/exit\n")
             run_fullscreen(self.runner, input=source, output=DummyOutput())
@@ -263,7 +263,7 @@ class TerminalUITests(unittest.TestCase):
         self.assertIs(ui.application.layout.current_control, ui.prompt.control)
 
     def test_catalog_dialog_imports_only_marked_models(self):
-        catalog = self.runner.get_model_catalog()
+        catalog = [{"name": f"Test_{i}", "port": str(i)} for i in range(3)]
 
         async def dispatch(line):
             pending = asyncio.create_task(ui.choose_models(catalog[:3], set()))

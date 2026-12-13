@@ -29,7 +29,9 @@ class CliTests(unittest.TestCase):
     def test_piped_import_and_cancelled_delete_keep_models(self):
         with patch("sys.argv", ["lmrunner"]), patch(
             "builtins.input", side_effect=["/updatemodels", "1,2", "/deleteendpoint Gemma4_E2B", "no", "/exit"]
-        ), redirect_stdout(io.StringIO()):
+        ), patch("urllib.request.urlopen", return_value=io.BytesIO(
+            b'[{"name":"Gemma4_E2B"},{"name":"Gemma4_E4B"}]'
+        )), redirect_stdout(io.StringIO()):
             main_app()
         self.assertIsNotNone(LMRunner().model_store.get("Gemma4_E2B"))
         self.assertIsNotNone(LMRunner().model_store.get("Gemma4_E4B"))
@@ -46,14 +48,14 @@ class CliTests(unittest.TestCase):
     def test_edit_model_external_option_opens_json_without_models(self):
         runner = LMRunner()
         path = runner.get_llm_config_path()
-        with patch("lmrunner.lm_runner.open_in_default_editor") as opener:
+        with patch("lmrunner.lm_runner_cli.open_in_default_editor") as opener:
             edit_model(runner, Console(file=io.StringIO()), lambda prompt: "e")
         opener.assert_called_once_with(path, associated=True)
         self.assertEqual(path.read_text(), "[]\n")
 
     def test_edit_model_cancelled_option_leaves_json_missing(self):
         runner = LMRunner()
-        with patch("lmrunner.lm_runner.open_in_default_editor") as opener:
+        with patch("lmrunner.lm_runner_cli.open_in_default_editor") as opener:
             edit_model(runner, Console(file=io.StringIO()), lambda prompt: "")
         opener.assert_not_called()
         self.assertFalse(runner.get_llm_config_path().exists())
@@ -67,8 +69,8 @@ class CliTests(unittest.TestCase):
 
     def test_associated_editor_does_not_force_mac_text_mode(self):
         path = self.directory / "llm_config.json"
-        with patch("lmrunner.lm_runner.sys.platform", "darwin"), patch(
-            "lmrunner.lm_runner.subprocess.Popen"
+        with patch("lmrunner.lm_runner_cli.sys.platform", "darwin"), patch(
+            "lmrunner.lm_runner_cli.subprocess.Popen"
         ) as launch:
             open_in_default_editor(path, associated=True)
         launch.assert_called_once_with(["open", str(path)])
@@ -80,14 +82,14 @@ class CliTests(unittest.TestCase):
         (other / "lm_runner_core.py").write_text(
             "class LMRunner:\n    def __init__(self, termux_paths=False): pass\n"
         )
-        script = Path(__file__).resolve().parents[1] / "src/lmrunner/lm_runner.py"
+        script = Path(__file__).resolve().parents[1] / "src/lmrunner/lm_runner_cli.py"
         result = subprocess.run(
-            [sys.executable, str(script)], input="/updatemodels\n\n/exit\n",
+            [sys.executable, str(script)], input="/help\n/exit\n",
             text=True, capture_output=True,
             env={**os.environ, "PYTHONPATH": str(other.parent)}, timeout=10,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Gemma4_E2B", result.stdout)
+        self.assertIn("/updatemodels", result.stdout)
 
 
 if __name__ == "__main__":

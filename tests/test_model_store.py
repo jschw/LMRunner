@@ -2,10 +2,11 @@ import json
 import os
 import tempfile
 import unittest
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
-from lmrunner.model_store import ModelStore
+from lmrunner.model_store import ModelStore, load_catalog
 
 
 class ModelStoreTests(unittest.TestCase):
@@ -48,6 +49,34 @@ class ModelStoreTests(unittest.TestCase):
         self.assertEqual(store.import_models([{"name": "Local", "hf-repo": "remote"}]), 1)
         self.assertEqual(store.get("Local"), {"name": "Local", "hf-repo": "remote"})
         self.assertEqual(store.get("Other")["model"], "keep.gguf")
+
+    def test_catalog_download_validates_before_selected_import(self):
+        store = ModelStore(self.directory)
+        store.import_models([{"name": "Keep", "port": "9"}, {"name": "Replace", "port": "1"}])
+        with patch("urllib.request.urlopen", return_value=BytesIO(
+            b'[{"name":"Replace","port":"2"},{"name":"New","port":"3"}]'
+        )) as fetch:
+            catalog = load_catalog()
+        self.assertIn("raw.githubusercontent.com/jschw/LMRunner/main/", fetch.call_args.args[0])
+        self.assertEqual(store.get("Replace")["port"], "1")
+        store.import_models([catalog[0]])
+        self.assertEqual(store.get("Replace")["port"], "2")
+        self.assertEqual(store.get("Keep")["port"], "9")
+        self.assertIsNone(store.get("New"))
+
+    def test_catalog_download_failure_does_not_touch_config(self):
+        store = ModelStore(self.directory)
+        store.save({"name": "Keep"})
+        before = self.path.read_bytes()
+        for body in (b'{"bad":true}', b'[{"name":"A"},{"name":"A"}]', b'[' + b'x' * (2 * 1024 * 1024 + 1)):
+            with self.subTest(body=body[:20]), patch("urllib.request.urlopen", return_value=BytesIO(body)):
+                with self.assertRaises(ValueError):
+                    load_catalog()
+                self.assertEqual(self.path.read_bytes(), before)
+        with patch("urllib.request.urlopen", side_effect=OSError("offline")):
+            with self.assertRaises(OSError):
+                load_catalog()
+        self.assertEqual(self.path.read_bytes(), before)
 
     def test_invalid_json_or_duplicate_names_are_rejected_without_rewrite(self):
         store = ModelStore(self.directory)

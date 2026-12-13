@@ -5,6 +5,7 @@ import json
 import appdirs
 import sys
 import hashlib
+import tempfile
 from pathlib import Path
 from lmrunner.model_store import ModelStore, load_catalog
 
@@ -148,6 +149,26 @@ class LMRunner:
         except Exception as e:
             print(f"Failed to update llm_server_config.json: {e}")
 
+    def save_server_config(self, settings: dict) -> None:
+        keys = ("llama-server-path", "use-llama-server-python", "autostart-endpoint")
+        if not isinstance(settings, dict) or set(settings) != set(keys):
+            raise ValueError("Invalid server settings.")
+        path, backend, autostart = (settings[key] for key in keys)
+        if not isinstance(path, str) or not path.strip() or backend not in ("True", "False"):
+            raise ValueError("Invalid server settings.")
+        if not isinstance(autostart, str) or (autostart and self.model_store.get(autostart) is None):
+            raise ValueError("Unknown autostart model.")
+        updated = {**self.llm_server_config, **settings}
+        fd, temporary = tempfile.mkstemp(prefix=".server-config-", dir=self.llm_server_config_path.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as file:
+                json.dump(updated, file, indent=4)
+                file.write("\n")
+            os.replace(temporary, self.llm_server_config_path)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
+        self.refresh_config()
+
     def set_autostart_endpoint(self, name)->bool:
         try:
             key = "autostart-endpoint"
@@ -262,8 +283,11 @@ class LMRunner:
 
     def create_process(self, name, executable_path, *args):
         if name in self.processes:
-            print(f"--> Process with name '{name}' already exists.")
-            return False
+            if self.processes[name].poll() is None:
+                print(f"--> Process with name '{name}' already exists.")
+                return False
+            del self.processes[name]
+            self.update_process_list_file()
         
         kwargs = {}
 

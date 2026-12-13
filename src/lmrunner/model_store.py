@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-from importlib import resources
+from urllib import request
 from pathlib import Path
 
 
@@ -23,8 +23,12 @@ def _validated(models: list[dict]) -> list[dict]:
 
 
 def load_catalog() -> list[dict]:
-    with resources.files("lmrunner").joinpath("model_catalog.json").open(encoding="utf-8") as file:
-        return _validated(json.load(file))
+    url = "https://raw.githubusercontent.com/jschw/LMRunner/main/src/lmrunner/model_catalog.json"
+    with request.urlopen(url, timeout=10) as response:
+        data = response.read(2 * 1024 * 1024 + 1)
+    if len(data) > 2 * 1024 * 1024:
+        raise ValueError("Model catalog exceeds 2 MiB.")
+    return _validated(json.loads(data.decode("utf-8")))
 
 
 class ModelStore:
@@ -58,6 +62,9 @@ class ModelStore:
     def ensure_config(self) -> None:
         if not self.config_path.exists():
             self._write([])
+
+    def replace_all(self, models: list[dict]) -> None:
+        self._write(_validated(models))
 
     def save(self, model: dict) -> None:
         _validated([model])

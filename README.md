@@ -35,6 +35,33 @@ python -m pip install --upgrade lmrunner[llamacppbindings]
 lmrunner
 ```
 
+### Tray und Web-Oberfläche
+
+```bash
+python -m pip install -e '.[gui]'
+lmrunner-gui
+# oder: python src/lmrunner/lmrunner_gui.py
+```
+
+Der GUI-Einstieg startet ein Tray-Icon und einen Webserver ausschließlich auf
+`127.0.0.1` mit zufälligem Port. **Configuration** öffnet die Web-UI im
+Standardbrowser. Über das Tray lassen sich gespeicherte Modelle starten,
+laufende Endpoints einzeln oder gemeinsam stoppen und LMRunner mit **Quit**
+beenden (dabei werden alle gestarteten Endpoints gestoppt). Die Web-UI bietet
+Status, Start/Stop/Neustart, Live-Logs, Modellverwaltung als Formular oder
+JSON-Rohtext und Servereinstellungen einschließlich Autostart und
+`llama-server-path`. Änderungen an laufenden Modellen gelten erst nach Neustart
+des Endpoints. Der GUI-Einstieg benötigt eine grafische Sitzung mit Tray-Unterstützung;
+der bestehende `lmrunner`-Befehl bleibt unabhängig davon verfügbar.
+
+**Modelle aktualisieren** lädt den Katalog auf Knopfdruck aus dem öffentlichen
+GitHub-Repository. Erst nach der Auswahl und Bestätigung werden ausgewählte
+Modelle importiert; bestehende Einträge mit gleichem Namen werden vollständig
+überschrieben. Bei fehlender Netzwerkverbindung bleiben lokale Daten unverändert.
+Auch `/updatemodels` in der TUI lädt jetzt von GitHub statt aus dem mitgelieferten
+Katalog. Die Web-UI ist nur lokal erreichbar und verlangt für Schreibzugriffe
+denselben Browser-Ursprung; sie ist nicht für die Freigabe im LAN gedacht.
+
 ## Commands
 In a terminal, LMRunner occupies the full window: output scrolls in the
 center, the slash prompt stays at the bottom, and running endpoints appear
@@ -81,7 +108,7 @@ In LMRunner, it offers every parameter present in the selected entry. Changes
 to a running endpoint take effect after `/restartendpoint <name>`.
 An existing `models.sqlite3` is ignored and is not migrated or deleted.
 
-`/updatemodels` works offline. In the piped/non-interactive fallback, enter
+`/updatemodels` needs access to GitHub. In the piped/non-interactive fallback, enter
 one or more numbers separated by commas to import just those entries.
 Importing a name already in the JSON file **replaces its entire configuration**,
 including your local changes; cancelling the dialog (or pressing Enter at

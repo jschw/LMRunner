@@ -80,6 +80,18 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(log.stat().st_mode & 0o077, 0)
         self.assertFalse((self.config_dir / "endpoints.log").exists())
 
+    def test_exited_endpoint_can_start_again_without_manual_stop(self):
+        core = LMRunner()
+        script = self.directory / "short.sh"
+        script.write_text("#!/bin/sh\necho started\n")
+        script.chmod(0o700)
+        core.target_server_app = script
+        self.assertTrue(core.create_process("Local", script))
+        core.processes["Local"].wait(timeout=5)
+        self.assertTrue(core.create_process("Local", script))
+        core.processes["Local"].wait(timeout=5)
+        self.assertEqual(core.endpoint_log_path("Local").read_text().count("started"), 2)
+
     def test_simultaneous_endpoint_logs_are_isolated_and_restart_appends(self):
         core = LMRunner()
         first = self.directory / "first.sh"

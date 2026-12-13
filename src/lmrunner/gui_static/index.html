@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LMRunner Control Panel</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header><div class="brand"><span class="mark">LM</span><div><strong>LMRunner</strong><small>LOCAL ENDPOINT CONTROL</small></div></div></header>
+  <main>
+    <div class="intro"><h1>Control Panel</h1></div>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <nav aria-label="Sections"><a href="#overview" aria-current="page">Overview</a><a href="#endpoints">Endpoints</a><a href="#models">Models</a><a href="#settings">Settings</a></nav>
+    <section id="overview" class="panel"><div class="heading"><div><p class="eyebrow">01 / OVERVIEW</p><h2>Running endpoints</h2></div><div class="summary"><span id="count">0</span><small>ACTIVE ENDPOINTS</small></div></div><div id="overview-running" class="model-list"></div></section>
+    <section id="endpoints" class="panel" hidden><div class="heading"><div><p class="eyebrow">02 / RUNTIME</p><h2>Endpoints</h2></div><button id="stop-all" class="quiet">Stop all</button></div><div id="running" class="cards"></div><div class="log-head"><label for="log-model">Live log</label><select id="log-model"><option value="">Select an endpoint</option></select></div><pre id="log" aria-live="off">Select an endpoint to view its log.</pre></section>
+    <section id="models" class="panel" hidden><div class="heading"><div><p class="eyebrow">03 / CATALOG</p><h2>Saved models</h2></div><button id="create">+ New model</button></div><div id="model-list" class="model-list"></div>
+      <div id="editor" hidden><div class="heading"><h3 id="editor-title">Edit model</h3><div><button id="rename" class="quiet">Rename</button> <button id="delete" class="danger">Delete</button></div></div><form id="model-form"><div id="fields" class="fields"></div><button>Save parameters</button></form></div>
+      <details><summary>Edit raw JSON configuration</summary><p class="hint">Saving replaces the complete list of saved models. Review your changes first.</p><button id="load-raw" class="quiet">Load JSON</button><textarea id="raw" spellcheck="false" aria-label="Model configuration as JSON"></textarea><button id="save-raw">Save JSON</button></details>
+      <div class="import"><div class="heading"><div><h3>Models from GitHub</h3><p>Download the catalog, then select models to import. Existing models are replaced only if selected.</p></div><button id="load-catalog" class="quiet">Download catalog</button></div><div id="catalog"></div><button id="import" hidden>Import selected</button></div>
+    </section>
+    <section id="settings" class="panel" hidden><div class="heading"><div><p class="eyebrow">04 / SYSTEM</p><h2>Settings</h2></div><button id="reload" class="quiet">Reload configuration</button></div><form id="settings-form" class="fields"><label>llama-server path<input id="server-path" required></label><label>Server backend<select id="backend"><option value="False">llama-server (native)</option><option value="True">llama-cpp-python</option></select></label><label>Autostart endpoint<select id="autostart"><option value="">None</option></select></label><button>Save server settings</button></form><p id="paths" class="hint"></p></section>
+  </main>
+  <footer id="about">About LMRunner · Version 0.2.0 · Local llama.cpp endpoints · <a href="https://github.com/jschw/LMRunner" target="_blank" rel="noopener noreferrer">Project on GitHub</a></footer>
+</body>
+</html>
