@@ -11,7 +11,7 @@ from prompt_toolkit.document import Document
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 
-from lmrunner.lm_runner import HELP, run_fullscreen
+from lmrunner.lm_runner_cli import HELP, run_fullscreen
 from lmrunner.lm_runner_core import LMRunner
 from lmrunner.terminal_ui import TerminalUI
 

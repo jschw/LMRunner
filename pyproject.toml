@@ -24,7 +24,7 @@ llamacppbindings = [
 ]
 
 [project.scripts]
-lmrunner = "lmrunner.lm_runner:main"
+lmrunner = "lmrunner.lm_runner_cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

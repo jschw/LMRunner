@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from rich.console import Console
 
-from lmrunner.lm_runner import edit_model, main_app, open_in_default_editor
+from lmrunner.lm_runner_cli import edit_model, main_app, open_in_default_editor
 from lmrunner.lm_runner_core import LMRunner
 
 
